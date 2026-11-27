@@ -378,6 +378,12 @@
     toast(map[err] || ('음성 인식 오류: ' + err), 3800);
   }
 
+  let recWatchdog = null;
+
+  function clearWatchdog() {
+    if (recWatchdog) { clearTimeout(recWatchdog); recWatchdog = null; }
+  }
+
   async function toggleMic() {
     if (ui.recording) { stopInput(); return; }
 
@@ -385,15 +391,43 @@
       ui.recording = true;
       renderQuiz();
       const lang = MODES[ui.mode].answerLang;
+      let got = false;
+      clearWatchdog();
+      recWatchdog = setTimeout(function () {
+        if (!ui.recording) return;
+        SPEECH.stopRecognition();
+        ui.recording = false;
+        renderQuiz();
+        toast('음성 인식이 응답하지 않아 멈췄어요. 마이크를 다시 눌러 보세요.', 3200);
+      }, 15000);
       SPEECH.startRecognition(lang, {
-        oninterim: function (txt) { setTranscript(txt); },
-        onresult: function (txt) { setTranscript(txt); },
-        onerror: function (err) { ui.recording = false; renderQuiz(); micError(err); },
-        onend: function () { ui.recording = false; renderQuiz(); }
+        oninterim: function (txt) { got = true; setTranscript(txt); },
+        onresult: function (txt) { if (txt) got = true; setTranscript(txt); },
+        onerror: function (err) {
+          clearWatchdog();
+          ui.recording = false;
+          renderQuiz();
+          if ((err === 'service-not-allowed' || err === 'not-allowed' || err === 'network') && settings.key && SPEECH.recorderSupported()) {
+            toast('브라우저 음성 인식이 막혀 있어 녹음 방식으로 바꿀게요.', 3000);
+            startRecorderFlow();
+            return;
+          }
+          micError(err);
+        },
+        onend: function () {
+          clearWatchdog();
+          ui.recording = false;
+          renderQuiz();
+          if (!got && settings.key && SPEECH.recorderSupported()) { /* 조용히 끝난 경우는 그대로 둔다 */ }
+        }
       });
       return;
     }
 
+    startRecorderFlow();
+  }
+
+  async function startRecorderFlow() {
     if (!SPEECH.recorderSupported()) { micError('unsupported'); return; }
     if (!settings.key) { toast('말해서 채점하려면 설정에서 Gemini 키를 먼저 넣어 주세요. 지금은 아래에 직접 입력할 수 있어요.'); return; }
 
@@ -430,6 +464,7 @@
   }
 
   function stopInput() {
+    clearWatchdog();
     if (SPEECH.sttSupported()) SPEECH.stopRecognition();
     if (SPEECH.isRecording()) SPEECH.stopRecording();
     ui.recording = false;
