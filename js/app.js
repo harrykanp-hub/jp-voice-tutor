@@ -201,7 +201,7 @@
 
     if (aiErr) toast('AI 문제를 못 받아와 기본 문제로 냈어요 · ' + (aiErr.message || ''), 4200);
 
-    if (settings.autoplay) setTimeout(function () { playPrompt(); }, 160);
+    if (settings.autoplay) setTimeout(function () { playPrompt(true); }, 160);
   }
 
   function speakOptions(field) {
@@ -216,7 +216,7 @@
     return { text: text, lang: lang };
   }
 
-  function playPrompt() {
+  function playPrompt(silent) {
     const opt = speakOptions();
     if (!opt || !opt.text) return;
     const btn = document.querySelector('.listen-btn');
@@ -225,7 +225,7 @@
       onend: function () { const b = document.querySelector('.listen-btn'); if (b) b.classList.remove('playing'); },
       onerror: function (err) {
         const b = document.querySelector('.listen-btn'); if (b) b.classList.remove('playing');
-        if (err === 'not-allowed' || err === 'synthesis-failed' || err === 'exception' || err === 'unsupported') {
+        if (!silent && (err === 'not-allowed' || err === 'synthesis-failed' || err === 'exception' || err === 'unsupported')) {
           toast('소리가 안 나면 아이폰 무음 모드를 확인하거나, 다시 듣기를 한 번 더 눌러 주세요.', 3200);
         }
       }
