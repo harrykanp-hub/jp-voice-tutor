@@ -53,7 +53,17 @@
       <div class="card">
         <div class="card-head">
           <h2>단어장</h2>
-          <span class="count" id="vocab-count">0개</span>
+          <div class="head-actions">
+            <span class="count" id="vocab-count">0개</span>
+            <button id="btn-toggle-add" class="mini-btn" type="button">＋ 추가</button>
+          </div>
+        </div>
+        <div id="add-form" class="add-form hidden">
+          <p class="hint">새로 외운 단어를 넣어 두면 단어장에 쌓여요. AI 키가 있으면 문제에도 나옵니다.</p>
+          <label class="field"><span>한글 발음</span><input id="add-ko" type="text" placeholder="예: 카이단" autocomplete="off"></label>
+          <label class="field"><span>일본어</span><input id="add-ja" type="text" placeholder="예: かいだん" autocapitalize="off" autocomplete="off"></label>
+          <label class="field"><span>뜻</span><input id="add-me" type="text" placeholder="예: 계단" autocomplete="off"></label>
+          <button id="btn-add-word" class="primary-btn" type="button">단어장에 추가</button>
         </div>
         <input id="vocab-search" class="search" type="search" placeholder="한글·일본어·뜻으로 검색" autocomplete="off">
         <div class="chips" id="vocab-chips">
@@ -62,17 +72,6 @@
           <button class="chip" data-filter="mine" type="button">내가 추가</button>
         </div>
         <div id="vocab-list" class="vocab-list"></div>
-      </div>
-
-      <div class="card">
-        <div class="card-head">
-          <h2>단어 추가</h2>
-        </div>
-        <p class="hint">새로 외운 단어를 여기에 넣어 두면 단어장에 쌓여요. AI 키가 있으면 문제에도 나옵니다.</p>
-        <label class="field"><span>한글 발음</span><input id="add-ko" type="text" placeholder="예: 카이단" autocomplete="off"></label>
-        <label class="field"><span>일본어</span><input id="add-ja" type="text" placeholder="예: かいだん" autocapitalize="off" autocomplete="off"></label>
-        <label class="field"><span>뜻</span><input id="add-me" type="text" placeholder="예: 계단" autocomplete="off"></label>
-        <button id="btn-add-word" class="primary-btn" type="button">단어장에 추가</button>
       </div>
     </section>
 

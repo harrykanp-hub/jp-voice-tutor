@@ -722,6 +722,12 @@
       SPEECH.speak(row.dataset.ja, 'ja-JP', settings.rate);
     });
     $('btn-add-word').addEventListener('click', addWord);
+    $('btn-toggle-add').addEventListener('click', function () {
+      const box = $('add-form');
+      const open = box.classList.toggle('hidden');
+      $('btn-toggle-add').textContent = open ? '＋ 추가' : '닫기';
+      if (!open) setTimeout(function () { const f = $('add-ko'); if (f) f.focus(); }, 80);
+    });
 
     /* 별표 */
     ['star-list', 'kosoado', 'focus-list'].forEach(function (id) {
