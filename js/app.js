@@ -601,7 +601,7 @@
 
     $('data-summary').innerHTML = '누적 ' + stats.total + '문제 · 정답 ' + stats.totalOk + ' · 내가 추가한 단어 ' + added.length + '개';
     $('about-vocab').textContent = allItems().length;
-    $('about-version').textContent = 'v1.0.0 · 단어장 ' + V.version;
+    $('about-version').textContent = 'v1.0.0 · 단어장 기준 ' + V.version;
   }
 
   async function testKey() {
