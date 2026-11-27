@@ -120,7 +120,7 @@ body::before {
   cursor: pointer;
 }
 
-main { flex: 1; padding: 4px 14px 24px; }
+main { flex: 1; padding: 4px 14px calc(92px + var(--safe-b)); }
 .view { display: flex; flex-direction: column; gap: 14px; }
 .hidden { display: none !important; }
 
