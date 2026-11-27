@@ -1,7 +1,7 @@
 /* 서비스워커 — 오프라인에서도 앱이 열리도록.
  * 온라인일 때는 항상 최신 파일을 먼저 시도(network-first)해서,
  * 단어장을 갱신해 올리면 다음 실행에 바로 반영됩니다. */
-const VERSION = 'jvt-v1.0.0';
+const VERSION = 'jvt-v1.0.1';
 const CORE = [
   './',
   './index.html',
@@ -44,7 +44,8 @@ self.addEventListener('fetch', function (e) {
   if (url.origin !== self.location.origin) return; // Gemini API 등은 그대로 통과
 
   e.respondWith(
-    fetch(req).then(function (res) {
+    // HTTP 캐시를 재검증해서, 단어장을 갱신해 올리면 바로 반영되게 한다
+    fetch(req, { cache: 'no-cache' }).then(function (res) {
       if (res && res.status === 200) {
         const copy = res.clone();
         caches.open(VERSION).then(function (c) { c.put(req, copy); }).catch(function () {});
