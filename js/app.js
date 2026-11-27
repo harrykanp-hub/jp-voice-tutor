@@ -223,9 +223,11 @@
     if (btn) btn.classList.add('playing');
     SPEECH.speak(opt.text, opt.lang, settings.rate, {
       onend: function () { const b = document.querySelector('.listen-btn'); if (b) b.classList.remove('playing'); },
-      onerror: function () {
+      onerror: function (err) {
         const b = document.querySelector('.listen-btn'); if (b) b.classList.remove('playing');
-        toast('소리가 안 나면 아이폰 무음 모드를 확인하거나, 다시 듣기를 한 번 더 눌러 주세요.', 3200);
+        if (err === 'not-allowed' || err === 'synthesis-failed' || err === 'exception' || err === 'unsupported') {
+          toast('소리가 안 나면 아이폰 무음 모드를 확인하거나, 다시 듣기를 한 번 더 눌러 주세요.', 3200);
+        }
       }
     });
   }
@@ -245,6 +247,7 @@
     if (stats.streak > 1) parts.push('<span class="chip">연속 ' + stats.streak + '일</span>');
     el.innerHTML = parts.join('');
     $('key-banner').classList.toggle('hidden', !!settings.key);
+    $('subtitle').textContent = '단어장 ' + allItems().length + '개 · ' + (settings.key ? 'AI 출제' : '기본 문형');
   }
 
   function renderQuiz() {
@@ -265,7 +268,6 @@
       : '<span class="badge">기본 문형</span>';
 
     const revealText = q[m.revealField] || q.qJaSpaced || '';
-    const revealSub = m.revealLang === 'ja' ? (q.aKo && (q[m.revealField] || '') === (q.qJaSpaced || '') ? '' : '') : '';
 
     let html = '';
     html += '<div class="q-top"><span class="q-num">문제 ' + ui.qCount + ' · ' + esc(m.label) + '</span>' + srcBadge + '</div>';
@@ -282,7 +284,7 @@
       '<button class="wide-btn" type="button" data-act="toggle-text">' + (ui.showText ? '글자 숨기기' : '글자로 보기') + '</button>' +
       '</div>';
     if (ui.showText && revealText) {
-      html += '<div class="q-text">' + esc(revealText) + revealSub + '</div>';
+      html += '<div class="q-text">' + esc(revealText) + '</div>';
     }
     html += '</div>';
 
@@ -652,7 +654,11 @@
       if (!t) return;
       const act = t.dataset.act;
       if (act === 'listen') { SPEECH.unlock(); playPrompt(); }
-      else if (act === 'slow') { SPEECH.unlock(); SPEECH.speak((speakOptions() || {}).text, (speakOptions() || {}).lang, 0.7); }
+      else if (act === 'slow') {
+        SPEECH.unlock();
+        const opt = speakOptions() || {};
+        SPEECH.speak(opt.text, opt.lang, 0.7);
+      }
       else if (act === 'toggle-text') { ui.showText = !ui.showText; renderQuiz(); }
       else if (act === 'mic') { SPEECH.unlock(); toggleMic(); }
       else if (act === 'submit') submitAnswer();
@@ -768,6 +774,7 @@
   function init() {
     applyTheme();
     window.matchMedia('(prefers-color-scheme: light)').addEventListener('change', applyTheme);
+    QUIZ.setWordStats(words);
 
     if (stats.day !== today()) {
       stats.day = today();
@@ -778,7 +785,6 @@
     }
 
     $('subtitle').textContent = '단어장 ' + allItems().length + '개 · ' + (settings.key ? 'AI 출제' : '기본 문형');
-    $('answer-input');
     wire();
     renderChips();
     newQuestion();

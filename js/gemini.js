@@ -113,7 +113,7 @@ window.GEMINI = (function () {
     const r = await generate(key, model || FALLBACK_MODELS[0], {
       prompt: '연결 테스트입니다. {"ok":true} 라고만 답하세요.',
       temperature: 0,
-      maxTokens: 64,
+      maxTokens: 512,
       timeoutMs: 20000
     });
     return r;
