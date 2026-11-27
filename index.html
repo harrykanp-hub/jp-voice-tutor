@@ -1,0 +1,187 @@
+<!doctype html>
+<html lang="ko" data-theme="auto">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1, user-scalable=no">
+<title>일본어 보이스 퀴즈</title>
+<meta name="description" content="태호 님의 일본어 단어장으로 매번 새 문장을 듣고 말로 답하는 개인 회화 퀴즈">
+<meta name="theme-color" content="#0b0d12">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="일본어퀴즈">
+<meta name="format-detection" content="telephone=no">
+<link rel="manifest" href="./manifest.webmanifest">
+<link rel="apple-touch-icon" href="./icons/apple-touch-icon.png">
+<link rel="icon" href="./icons/icon-192.png" sizes="192x192">
+<link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+<div class="app">
+  <header class="topbar">
+    <div class="brand">
+      <div class="logo" aria-hidden="true">あ</div>
+      <div class="brand-text">
+        <h1>일본어 보이스 퀴즈</h1>
+        <p id="subtitle">단어장 불러오는 중…</p>
+      </div>
+    </div>
+    <button id="btn-theme" class="icon-btn" type="button" aria-label="테마 바꾸기">◐</button>
+  </header>
+
+  <main id="main">
+    <!-- ============ 퀴즈 ============ -->
+    <section id="view-quiz" class="view">
+      <div class="modes" role="tablist" aria-label="학습 모드">
+        <button class="mode-btn is-on" data-mode="ja-ja" role="tab" type="button">일어 → 일어</button>
+        <button class="mode-btn" data-mode="ko-ja" role="tab" type="button">한 → 일</button>
+        <button class="mode-btn" data-mode="ja-ko" role="tab" type="button">일어 → 한</button>
+      </div>
+      <div class="chips" id="quiz-chips"></div>
+      <div id="key-banner" class="banner hidden">
+        <div>
+          <b>AI 키를 넣으면 진짜 듀오링고처럼</b>
+          <span>단어를 매번 새로 조합해 문제를 내고, 말한 답을 유연하게 채점해요.</span>
+        </div>
+        <button class="mini-btn" type="button" data-act="goto-settings">키 넣기</button>
+      </div>
+      <div id="quiz-card" class="card"></div>
+    </section>
+
+    <!-- ============ 단어장 ============ -->
+    <section id="view-vocab" class="view hidden">
+      <div class="card">
+        <div class="card-head">
+          <h2>단어장</h2>
+          <span class="count" id="vocab-count">0개</span>
+        </div>
+        <input id="vocab-search" class="search" type="search" placeholder="한글·일본어·뜻으로 검색" autocomplete="off">
+        <div class="chips" id="vocab-chips">
+          <button class="chip is-on" data-filter="all" type="button">전체</button>
+          <button class="chip" data-filter="new" type="button">신규 우선</button>
+          <button class="chip" data-filter="mine" type="button">내가 추가</button>
+        </div>
+        <div id="vocab-list" class="vocab-list"></div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <h2>단어 추가</h2>
+        </div>
+        <p class="hint">새로 외운 단어를 여기에 넣어 두면 단어장에 쌓여요. AI 키가 있으면 문제에도 나옵니다.</p>
+        <label class="field"><span>한글 발음</span><input id="add-ko" type="text" placeholder="예: 카이단" autocomplete="off"></label>
+        <label class="field"><span>일본어</span><input id="add-ja" type="text" placeholder="예: かいだん" autocapitalize="off" autocomplete="off"></label>
+        <label class="field"><span>뜻</span><input id="add-me" type="text" placeholder="예: 계단" autocomplete="off"></label>
+        <button id="btn-add-word" class="primary-btn" type="button">단어장에 추가</button>
+      </div>
+    </section>
+
+    <!-- ============ 별표 ============ -->
+    <section id="view-star" class="view hidden">
+      <div class="card">
+        <div class="card-head">
+          <h2>⭐ 별표 복습 문장</h2>
+          <span class="count">5문장</span>
+        </div>
+        <p class="hint">정답을 몇 번 틀렸을 때 다시 꺼내 보는 문장들입니다. 탭하면 들려줘요.</p>
+        <div id="star-list" class="star-list"></div>
+      </div>
+      <div class="card">
+        <div class="card-head"><h2>코·소·아·도 지시사</h2></div>
+        <div id="kosoado"></div>
+      </div>
+      <div class="card">
+        <div class="card-head"><h2>🎯 집중 복습 포인트</h2></div>
+        <div id="focus-list"></div>
+      </div>
+    </section>
+
+    <!-- ============ 설정 ============ -->
+    <section id="view-settings" class="view hidden">
+      <div class="card">
+        <div class="card-head"><h2>Gemini API 키</h2><span id="key-state" class="count">없음</span></div>
+        <p class="hint">
+          <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">aistudio.google.com/apikey</a>에서
+          구글 로그인 후 <b>API 키 만들기</b>를 누르면 카드 등록 없이 무료 키가 나옵니다.
+          키는 이 아이폰의 저장 공간에만 남고 서버로 보내지 않아요.
+        </p>
+        <label class="field"><span>API 키</span><input id="key-input" type="password" placeholder="AIza…" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
+        <div class="row">
+          <button id="btn-save-key" class="primary-btn" type="button">저장</button>
+          <button id="btn-test-key" class="ghost-btn" type="button">연결 테스트</button>
+          <button id="btn-del-key" class="ghost-btn" type="button">삭제</button>
+        </div>
+        <div id="key-result" class="key-result"></div>
+        <label class="field"><span>모델</span>
+          <select id="model-select">
+            <option value="gemini-4-hydrogen">gemini-4-hydrogen (무료 · 추천)</option>
+            <option value="gemini-3.8-flash">gemini-3.8-flash (무료)</option>
+            <option value="gemini-3.6-flash">gemini-3.6-flash (무료)</option>
+            <option value="gemini-3.5-flash-lite">gemini-3.5-flash-lite (가장 빠름)</option>
+          </select>
+        </label>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><h2>듣기 · 말하기</h2></div>
+        <label class="field"><span>읽기 속도</span>
+          <div class="seg" id="seg-rate">
+            <button type="button" data-rate="1">1.0x 보통</button>
+            <button type="button" data-rate="0.8">0.8x 느리게</button>
+          </div>
+        </label>
+        <label class="switch-row">
+          <span>문제 나오면 자동 재생</span>
+          <input id="auto-play" type="checkbox">
+        </label>
+        <div id="voice-info" class="voice-info"></div>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><h2>화면</h2></div>
+        <label class="field"><span>테마</span>
+          <div class="seg" id="seg-theme">
+            <button type="button" data-theme="auto">자동</button>
+            <button type="button" data-theme="dark">다크</button>
+            <button type="button" data-theme="light">라이트</button>
+          </div>
+        </label>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><h2>데이터</h2></div>
+        <p class="hint" id="data-summary"></p>
+        <div class="row">
+          <button id="btn-copy-added" class="ghost-btn" type="button">내가 추가한 단어 복사</button>
+          <button id="btn-reset" class="ghost-btn danger" type="button">학습 기록 초기화</button>
+        </div>
+      </div>
+
+      <div class="card about">
+        <div class="card-head"><h2>앱 정보</h2></div>
+        <p class="hint">
+          단어장 <b id="about-vocab">121</b>개 · <span id="about-version">v1</span><br>
+          사파리 공유 버튼 → <b>홈 화면에 추가</b>를 누르면 앱처럼 열립니다.<br>
+          아이폰이 무음 모드면 소리가 나지 않을 수 있어요.
+        </p>
+      </div>
+    </section>
+  </main>
+
+  <nav class="tabbar">
+    <button class="tab is-on" data-tab="quiz" type="button"><span>🎧</span>연습</button>
+    <button class="tab" data-tab="vocab" type="button"><span>📚</span>단어장</button>
+    <button class="tab" data-tab="star" type="button"><span>⭐</span>별표</button>
+    <button class="tab" data-tab="settings" type="button"><span>⚙️</span>설정</button>
+  </nav>
+</div>
+
+<div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+<script src="./data/vocab.js"></script>
+<script src="./js/quiz.js"></script>
+<script src="./js/speech.js"></script>
+<script src="./js/gemini.js"></script>
+<script src="./js/app.js"></script>
+</body>
+</html>
