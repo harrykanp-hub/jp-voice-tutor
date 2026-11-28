@@ -114,10 +114,13 @@ window.GEMINI = (function () {
             return { text: collectText(data), model: m };
           } catch (e) {
             lastErr = e;
+            const rawMsg = String(e.message || '') + ' ' + String(e.raw || '');
             if (e.truncated) {
               if (tokens < 8192) { tokens *= 2; continue; }
               skipModel = true; break;
             }
+            /* 키 자체가 틀린 경우는 설정을 바꿔도 같으니 바로 알린다 */
+            if (e.status === 400 && /API key not valid|API_KEY_INVALID|key expired|API key expired/i.test(rawMsg)) throw e;
             if (e.status === 400) break;          // 다음 variant(설정을 줄임)
             if (e.status === 404) { skipModel = true; break; }
             if (e.status === 429 || e.status === 403 || e.status === 401) throw e;
@@ -275,6 +278,7 @@ window.GEMINI = (function () {
         } catch (e) {
           lastErr = e;
           if (e.status === 429 || e.status === 403 || e.status === 401) throw e;
+          if (e.status === 400 && /API key not valid|API_KEY_INVALID|key expired/i.test(String(e.message || '') + String(e.raw || ''))) throw e;
           if (e.status === 404) break;
           if (e.status === 400) continue;
         }
