@@ -602,6 +602,135 @@ window.QUIZ = (function () {
     return out;
   }
 
+  /* ---------------- 가나 → 한글 발음 표기 ----------------
+   * AI가 만든 문장에 한글 발음이 없거나 가나/로마자가 섞여 있을 때 쓰는 폴백.
+   * 표기 방식은 data/vocab.js의 ko 값(예: しゅうまつに → 슈마츠니)과 맞춘다.
+   */
+  const MORA = {
+    'あ': '아', 'い': '이', 'う': '우', 'え': '에', 'お': '오',
+    'か': '카', 'き': '키', 'く': '쿠', 'け': '케', 'こ': '코',
+    'が': '가', 'ぎ': '기', 'ぐ': '구', 'げ': '게', 'ご': '고',
+    'さ': '사', 'し': '시', 'す': '스', 'せ': '세', 'そ': '소',
+    'ざ': '자', 'じ': '지', 'ず': '즈', 'ぜ': '제', 'ぞ': '조',
+    'た': '타', 'ち': '치', 'つ': '츠', 'て': '테', 'と': '토',
+    'だ': '다', 'ぢ': '지', 'づ': '즈', 'で': '데', 'ど': '도',
+    'な': '나', 'に': '니', 'ぬ': '누', 'ね': '네', 'の': '노',
+    'は': '하', 'ひ': '히', 'ふ': '후', 'へ': '헤', 'ほ': '호',
+    'ば': '바', 'び': '비', 'ぶ': '부', 'べ': '베', 'ぼ': '보',
+    'ぱ': '파', 'ぴ': '피', 'ぷ': '푸', 'ぺ': '페', 'ぽ': '포',
+    'ま': '마', 'み': '미', 'む': '무', 'め': '메', 'も': '모',
+    'や': '야', 'ゆ': '유', 'よ': '요',
+    'ら': '라', 'り': '리', 'る': '루', 'れ': '레', 'ろ': '로',
+    'わ': '와', 'ゐ': '이', 'ゑ': '에', 'を': '오', 'ゔ': '부',
+    'ぁ': '아', 'ぃ': '이', 'ぅ': '우', 'ぇ': '에', 'ぉ': '오',
+    'ゃ': '야', 'ゅ': '유', 'ょ': '요', 'ゎ': '와'
+  };
+  const MORA2 = {
+    'きゃ': '캬', 'きゅ': '큐', 'きょ': '쿄',
+    'ぎゃ': '갸', 'ぎゅ': '규', 'ぎょ': '교',
+    'しゃ': '샤', 'しゅ': '슈', 'しょ': '쇼', 'しぇ': '셰',
+    'じゃ': '자', 'じゅ': '주', 'じょ': '조', 'じぇ': '제',
+    'ちゃ': '차', 'ちゅ': '추', 'ちょ': '초', 'ちぇ': '체',
+    'ぢゃ': '자', 'ぢゅ': '주', 'ぢょ': '조',
+    'にゃ': '냐', 'にゅ': '뉴', 'にょ': '뇨',
+    'ひゃ': '햐', 'ひゅ': '휴', 'ひょ': '효',
+    'びゃ': '뱌', 'びゅ': '뷰', 'びょ': '뵤',
+    'ぴゃ': '퍄', 'ぴゅ': '퓨', 'ぴょ': '표',
+    'みゃ': '먀', 'みゅ': '뮤', 'みょ': '묘',
+    'りゃ': '랴', 'りゅ': '류', 'りょ': '료',
+    'ふぁ': '화', 'ふぃ': '휘', 'ふぇ': '훼', 'ふぉ': '호',
+    'てぃ': '티', 'でぃ': '디', 'とぅ': '투', 'どぅ': '두',
+    'うぃ': '위', 'うぇ': '웨', 'うぉ': '워', 'ゔぁ': '바', 'ゔぉ': '보'
+  };
+  /* っ 뒤 된소리 (덴뿌라·주뿐처럼) */
+  const TENSE = { 15: 1, 16: 4, 17: 8, 0: 1, 3: 4, 7: 8, 9: 10, 12: 13 };
+
+  function tenseSyllable(ch) {
+    const code = ch.charCodeAt(0);
+    if (code < 0xac00 || code > 0xd7a3) return ch;
+    const idx = code - 0xac00;
+    const ini = Math.floor(idx / 588);
+    if (!(ini in TENSE)) return ch;
+    return String.fromCharCode(0xac00 + TENSE[ini] * 588 + (idx % 588));
+  }
+
+  function addFinalN(out) {
+    if (!out) return out;
+    const last = out.slice(-1);
+    const code = last.charCodeAt(0);
+    if (code < 0xac00 || code > 0xd7a3) return out + 'ㄴ';
+    const idx = code - 0xac00;
+    if ((idx % 28) !== 0) return out; // 이미 받침이 있으면 그대로 (온센·덴샤처럼)
+    return out.slice(0, -1) + String.fromCharCode(0xac00 + idx + 4); // ㄴ 받침
+  }
+
+  /** 조사 は/へ를 소리대로 (와/에) 읽어 준다 */
+  function kanaParticles(s) {
+    const a = Array.from(s);
+    const isKana = function (c) { return !!c && /[ぁ-ん]/.test(c); };
+    const notParticleNext = function (c) { return c === 'ん' || c === 'っ'; };
+    for (let i = 1; i < a.length; i++) {
+      const prev = a[i - 1];
+      if (!isKana(prev) || notParticleNext(a[i + 1])) continue;
+      if (prev === 'お' || prev === 'は') continue; // おはよう·はは(어머니)
+      if (a[i] === 'は') { a[i] = 'わ'; continue; }
+      if (a[i] === 'へ') a[i] = 'え';
+    }
+    return a.join('');
+  }
+
+  /** 일본어 문장(가나) → 한글 발음 표기 */
+  function kanaToHangeul(text) {
+    const src = kanaParticles(kataToHira(text || ''));
+    let out = '';
+    let sokuon = false;
+    let i = 0;
+    while (i < src.length) {
+      const ch = src[i];
+      if (ch === 'っ') { sokuon = true; i += 1; continue; }
+      if (ch === 'ん') { out = addFinalN(out); sokuon = false; i += 1; continue; }
+      if (ch === 'ー' || ch === '〜' || ch === '~' || ch === '・' || ch === '…') { sokuon = false; i += 1; continue; }
+      if (/[\s\u3000]/.test(ch)) { out += ' '; sokuon = false; i += 1; continue; }
+      if (ch === '。' || ch === '．' || ch === '.') { out += '.'; sokuon = false; i += 1; continue; }
+      if (ch === '、' || ch === ',') { out += ','; sokuon = false; i += 1; continue; }
+      if (ch === '？' || ch === '?') { out += '?'; sokuon = false; i += 1; continue; }
+      if (ch === '！' || ch === '!') { out += '!'; sokuon = false; i += 1; continue; }
+      if (/[「」『』（）()\[\]]/.test(ch)) { i += 1; continue; }
+      const pair = src.slice(i, i + 2);
+      let h = MORA2[pair];
+      let len = 2;
+      if (!h) { h = MORA[ch]; len = 1; }
+      if (!h) { out += ch; sokuon = false; i += 1; continue; }
+      if (sokuon) {
+        if (h.charAt(0) !== 'ㅊ' && h.charAt(0) !== 'ㅎ') h = tenseSyllable(h); // みっつ·よっつ는 그대로
+        sokuon = false;
+      }
+      out += h;
+      i += len;
+    }
+    return out.replace(/\s{2,}/g, ' ').trim();
+  }
+
+  /** 한글만으로 된 표기인지 (가나·로마자·한자가 섞이면 false) */
+  function isHangulOnly(s) {
+    const t = String(s || '');
+    if (!/[가-힣]/.test(t)) return false;
+    if (/[ぁ-んァ-ンー]/.test(t)) return false;
+    if (/[A-Za-z]/.test(t)) return false;
+    if (/[一-龯]/.test(t)) return false;
+    return true;
+  }
+
+  /** 보여 줄 한글 발음: 저장된 값이 온전하면 그대로, 아니면 가나에서 변환 */
+  function reading(ja, ko) {
+    const k = String(ko || '').trim();
+    const tidy = function (s) {
+      return String(s || '').replace(/\s+카(?=$|[\s.,!?])/g, '카').trim(); // '미마스 카' → '미마스카'
+    };
+    if (k && isHangulOnly(k)) return tidy(k);
+    return tidy(kanaToHangeul(ja));
+  }
+
   /* ---------------- 정규화 ---------------- */
   const KATA = 'ァアィイゥウェエォオカガキギクグケゲコゴサザシジスズセゼソゾタダチヂッツヅテデトドナニヌネノハバパヒビピフブプヘベペホボポマミムメモャヤュユョヨラリルレロワヲン';
   const HIRA = 'ぁあぃいぅうぇえぉおかがきぎくぐけげこごさざしじすずせぜそぞただちぢっつづてでとどなにぬねのはばぱひびぴふぶぷへべぺほぼぽまみむめもゃやゅゆょよらりるれろわをん';
@@ -777,6 +906,8 @@ window.QUIZ = (function () {
     gradeOffline: gradeOffline,
     hangeulToKana: hangeulToKana,
     hangeulToKanaSmart: hangeulToKanaSmart,
+    kanaToHangeul: kanaToHangeul,
+    reading: reading,
     normalizeJa: normalizeJa,
     normalizeKo: normalizeKo,
     similarity: similarity,

@@ -239,7 +239,8 @@ main { flex: 1; padding: 4px 14px calc(92px + var(--safe-b)); }
   letter-spacing: .01em;
   word-break: keep-all;
 }
-.q-text .ko { display: block; font-size: 13.5px; color: var(--muted); margin-top: 6px; }
+.q-text .ja { font-size: 19px; line-height: 1.6; }
+.q-text .ko { display: block; font-size: 14px; line-height: 1.45; color: var(--accent); margin-top: 7px; letter-spacing: .01em; }
 .q-reveal { margin-top: 10px; display: flex; gap: 8px; }
 .wide-btn {
   flex: 1; min-height: 44px; border-radius: 12px;

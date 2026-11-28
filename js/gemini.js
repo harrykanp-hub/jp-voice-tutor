@@ -40,6 +40,11 @@ window.GEMINI = (function () {
     for (let i = 0; i < cands.length; i++) {
       const parts = (cands[i].content && cands[i].content.parts) || [];
       const txt = parts.map(function (p) { return p.text || ''; }).join('');
+      if (cands[i].finishReason === 'MAX_TOKENS') {
+        const err = new Error('응답이 잘렸어요 (출력 한도)');
+        err.truncated = true;
+        throw err;
+      }
       if (txt.trim()) return txt;
     }
     const b = data && data.promptFeedback && data.promptFeedback.blockReason;
@@ -70,38 +75,55 @@ window.GEMINI = (function () {
     }
   }
 
+  function buildBody(o, v, tokens) {
+    const cfg = { maxOutputTokens: tokens };
+    if (v.thinking) cfg.thinkingConfig = { thinkingLevel: v.level || 'LOW' };
+    if (v.temp) cfg.temperature = o.temperature == null ? 0.9 : o.temperature;
+    if (v.json) cfg.responseMimeType = 'application/json';
+    const body = {
+      contents: [{ role: 'user', parts: [{ text: o.prompt }] }],
+      generationConfig: cfg
+    };
+    if (o.system) body.systemInstruction = { parts: [{ text: o.system }] };
+    return body;
+  }
+
   async function generate(key, model, opts) {
     const o = opts || {};
     const models = [model].concat(FALLBACK_MODELS.filter(function (m) { return m !== model; }));
     let lastErr = null;
-    let jsonMode = o.jsonMode !== false;
+    let tokens = o.maxTokens || 2048;
+
+    /* 모델·API 버전에 따라 안 받는 설정(JSON 모드·thinking·temperature)이 있으므로
+     * 400이 나면 설정을 하나씩 덜어 내며 다시 시도한다. */
+    const variants = [];
+    if (o.jsonMode !== false) variants.push({ json: true, thinking: true, temp: true });
+    variants.push({ json: false, thinking: true, temp: true });
+    variants.push({ json: true, thinking: false, temp: true });
+    variants.push({ json: false, thinking: false, temp: false });
 
     for (let mi = 0; mi < models.length; mi++) {
       const m = models[mi];
-      for (let attempt = 0; attempt < 2; attempt++) {
-        const body = {
-          contents: [{ role: 'user', parts: [{ text: o.prompt }] }],
-          generationConfig: {
-            temperature: o.temperature == null ? 0.9 : o.temperature,
-            maxOutputTokens: o.maxTokens || 2048
+      let skipModel = false;
+      for (let vi = 0; vi < variants.length && !skipModel; vi++) {
+        const v = variants[vi];
+        let netRetry = 0;
+        for (;;) {
+          try {
+            const data = await callOnce(key, m, buildBody(o, v, tokens), o.timeoutMs);
+            return { text: collectText(data), model: m };
+          } catch (e) {
+            lastErr = e;
+            if (e.truncated) {
+              if (tokens < 8192) { tokens *= 2; continue; }
+              skipModel = true; break;
+            }
+            if (e.status === 400) break;          // 다음 variant(설정을 줄임)
+            if (e.status === 404) { skipModel = true; break; }
+            if (e.status === 429 || e.status === 403 || e.status === 401) throw e;
+            if (netRetry >= 1) { skipModel = true; break; }   // 네트워크 실패는 한 번 더
+            netRetry = 1;
           }
-        };
-        if (o.system) body.systemInstruction = { parts: [{ text: o.system }] };
-        if (jsonMode) body.generationConfig.responseMimeType = 'application/json';
-        try {
-          const data = await callOnce(key, m, body, o.timeoutMs);
-          return { text: collectText(data), model: m };
-        } catch (e) {
-          lastErr = e;
-          const msg = String(e.message || '');
-          if (e.status === 400 && jsonMode && /responseMimeType|generationConfig|Unknown name/i.test(msg + String(e.raw || ''))) {
-            jsonMode = false; // JSON 모드 미지원 → 프롬프트만으로 JSON 유도
-            attempt--;        // 같은 모델로 한 번 더
-            continue;
-          }
-          if (e.status === 404 || (e.status === 400 && /model/i.test(msg))) break; // 다음 모델
-          if (e.status === 429 || e.status === 403 || e.status === 401) throw e;
-          if (attempt === 1) break;
         }
       }
     }
@@ -131,7 +153,8 @@ window.GEMINI = (function () {
     '너는 한국인 학습자 곽태호 님의 일본어 회화 개인 과외 선생님이다.',
     '학습자는 한자·철자보다 한글 발음 표기(예: 슈마츠니)로 일본어를 익힌다.',
     '항상 정중체(です・ます)를 쓰고, 실제 일상 회화에서 쓰는 자연스러운 문장만 만든다.',
-    '조사 사용(は/が, に/で, を, と)을 특히 정확히 지킨다.'
+    '조사 사용(は/が, に/で, を, と)을 특히 정확히 지킨다.',
+    '한글 발음 표기는 한글만 쓴다(가나·한자·로마자 금지). 조사는 소리대로: は→와, へ→에, を→오.'
   ].join('\n');
 
   async function makeQuiz(cfg) {
@@ -152,13 +175,14 @@ window.GEMINI = (function () {
       '',
       '위 단어장의 단어(와 그 활용형)만 사용해 문제 1개를 만들어라.',
       '조건: 6~10어절, 정중체, 일상에서 쓸 법한 문장, 조사 정확.',
+      '한글 발음은 실제 들리는 소리대로 적는다. 예: スケジュールはどうですか。→ 스케주루와 도우데스카',
       '출력은 아래 JSON 하나만. 다른 설명 금지.',
       '{',
       '  "questionJa": "질문(일본어, 가나)",',
-      '  "questionKo": "질문의 한글 발음 표기",',
+      '  "questionKo": "질문의 한글 발음 표기(한글만)",',
       '  "questionMe": "질문의 한국어 뜻",',
       '  "answerJa": "정답 문장(일본어, 가나)",',
-      '  "answerKo": "정답의 한글 발음 표기",',
+      '  "answerKo": "정답의 한글 발음 표기(한글만)",',
       '  "answerMe": "정답의 한국어 뜻",',
       '  "hint": "정답 첫 두 어절 힌트(한글 표기)",',
       '  "focus": ["니","데"],',
@@ -166,7 +190,7 @@ window.GEMINI = (function () {
       '}'
     ].filter(Boolean).join('\n');
 
-    const r = await generate(cfg.key, cfg.model, { prompt: prompt, system: SYSTEM, temperature: 0.95, maxTokens: 1600 });
+    const r = await generate(cfg.key, cfg.model, { prompt: prompt, system: SYSTEM, temperature: 0.95, maxTokens: 3072 });
     const j = extractJSON(r.text);
     if (!j.answerJa) throw new Error('정답 문장이 비어 있어요');
     return {
@@ -213,7 +237,7 @@ window.GEMINI = (function () {
       '}'
     ].join('\n');
 
-    const r = await generate(cfg.key, cfg.model, { prompt: prompt, system: SYSTEM, temperature: 0.4, maxTokens: 900 });
+    const r = await generate(cfg.key, cfg.model, { prompt: prompt, system: SYSTEM, temperature: 0.4, maxTokens: 2048 });
     const j = extractJSON(r.text);
     const score = Math.max(0, Math.min(100, Number(j.score) || 0));
     return {
@@ -233,25 +257,27 @@ window.GEMINI = (function () {
       '들린 말을 그대로 받아쓰기만 하세요. 설명·번역·따옴표 없이 말한 내용만 출력하세요.',
       '알아듣기 어려우면 들린 대로 최대한 적으세요.'
     ].join('\n');
-    const body = [{
-      contents: [{
-        role: 'user',
-        parts: [
-          { inlineData: { mimeType: cfg.mimeType || 'audio/mp4', data: cfg.base64 } },
-          { text: prompt }
-        ]
-      }],
-      generationConfig: { temperature: 0, maxOutputTokens: 512 }
-    }];
+    const base = [
+      { inlineData: { mimeType: cfg.mimeType || 'audio/mp4', data: cfg.base64 } },
+      { text: prompt }
+    ];
+    const bodies = [
+      { contents: [{ role: 'user', parts: base }], generationConfig: { maxOutputTokens: 1024, thinkingConfig: { thinkingLevel: 'LOW' } } },
+      { contents: [{ role: 'user', parts: base }], generationConfig: { maxOutputTokens: 1536 } }
+    ];
     const models = [cfg.model].concat(FALLBACK_MODELS.filter(function (m) { return m !== cfg.model; }));
     let lastErr = null;
     for (let i = 0; i < models.length; i++) {
-      try {
-        const data = await callOnce(cfg.key, models[i], body[0], 45000);
-        return String(collectText(data)).trim();
-      } catch (e) {
-        lastErr = e;
-        if (e.status === 429 || e.status === 403 || e.status === 401) throw e;
+      for (let b = 0; b < bodies.length; b++) {
+        try {
+          const data = await callOnce(cfg.key, models[i], bodies[b], 45000);
+          return String(collectText(data)).trim();
+        } catch (e) {
+          lastErr = e;
+          if (e.status === 429 || e.status === 403 || e.status === 401) throw e;
+          if (e.status === 404) break;
+          if (e.status === 400) continue;
+        }
       }
     }
     throw lastErr || new Error('음성 인식 실패');

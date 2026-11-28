@@ -71,8 +71,16 @@
     recording: false,
     recSecs: 0,
     recent: [],
-    qCount: 0
+    qCount: 0,
+    aiFail: false
   };
+
+  /* 모델 목록 — Gemini API에서 무료 티어로 쓰는 모델 (2026-11 기준) */
+  const MODELS = ['gemini-4-hydrogen', 'gemini-3.8-flash', 'gemini-3.6-flash', 'gemini-3.5-flash-lite'];
+  if (MODELS.indexOf(settings.model) < 0) {
+    settings.model = MODELS[0];
+    save(LS.settings, settings);
+  }
 
   const MODES = {
     'ja-ja': {
@@ -169,6 +177,7 @@
     renderQuiz();
 
     let q = null, aiErr = null;
+    ui.aiFail = false;
     if (settings.key) {
       try {
         q = await window.GEMINI.makeQuiz({
@@ -187,6 +196,11 @@
     if (!q) {
       q = window.QUIZ.make();
       q.source = q.source || 'local';
+      if (settings.key) ui.aiFail = true;
+    } else if (q.model && q.model !== settings.model && MODELS.indexOf(q.model) >= 0) {
+      /* 선택한 모델이 안 되면 실제로 응답한 모델로 바꿔 둔다 */
+      settings.model = q.model;
+      save(LS.settings, settings);
     }
     QUIZ.setWordStats(words);
     ui.q = q;
@@ -243,11 +257,12 @@
     const el = $('quiz-chips');
     const parts = [];
     parts.push('<span class="chip">오늘 ' + stats.n + '문제 · 정답 ' + stats.ok + '</span>');
-    parts.push('<span class="chip">' + (settings.key ? '🤖 AI 출제' : '📦 기본 문형') + '</span>');
+    parts.push('<span class="chip">' + (settings.key ? (ui.aiFail ? '🤖 AI 연결 실패' : '🤖 AI 출제') : '📦 기본 문형') + '</span>');
     if (stats.streak > 1) parts.push('<span class="chip">연속 ' + stats.streak + '일</span>');
     el.innerHTML = parts.join('');
     $('key-banner').classList.toggle('hidden', !!settings.key);
-    $('subtitle').textContent = '단어장 ' + allItems().length + '개 · ' + (settings.key ? 'AI 출제' : '기본 문형');
+    $('subtitle').textContent = '단어장 ' + allItems().length + '개 · ' +
+      (settings.key ? (ui.aiFail ? 'AI 연결 실패' : 'AI 출제') : '기본 문형');
   }
 
   function renderQuiz() {
@@ -265,9 +280,15 @@
     const m = MODES[ui.mode];
     const srcBadge = q.source === 'ai'
       ? '<span class="badge ai">AI ' + esc(q.model || '') + '</span>'
-      : '<span class="badge">기본 문형</span>';
+      : '<span class="badge">' + (settings.key ? '기본 문형 · AI 실패' : '기본 문형') + '</span>';
 
     const revealText = q[m.revealField] || q.qJaSpaced || '';
+    /* 일본어가 보이는 자리에는 한글 발음도 함께 (AI 값이 없거나 가나가 섞였으면 자동 변환) */
+    let revealKo = '';
+    if (revealText && !/[가-힣]/.test(revealText)) {
+      const koSrc = (m.revealField === 'aJaSpaced' || m.revealField === 'aJa') ? q.aKo : q.qKo;
+      revealKo = QUIZ.reading(revealText, koSrc);
+    }
 
     let html = '';
     html += '<div class="q-top"><span class="q-num">문제 ' + ui.qCount + ' · ' + esc(m.label) + '</span>' + srcBadge + '</div>';
@@ -284,7 +305,10 @@
       '<button class="wide-btn" type="button" data-act="toggle-text">' + (ui.showText ? '글자 숨기기' : '글자로 보기') + '</button>' +
       '</div>';
     if (ui.showText && revealText) {
-      html += '<div class="q-text">' + esc(revealText) + '</div>';
+      html += '<div class="q-text">' +
+        '<div class="ja">' + esc(revealText) + '</div>' +
+        (revealKo ? '<div class="ko">' + esc(revealKo) + '</div>' : '') +
+        '</div>';
     }
     html += '</div>';
 
@@ -328,9 +352,11 @@
       '<div class="summary">' + nl2br(r.summary || '') + '</div></div>' +
       '</div>';
 
+    const answerJa = q.aJaSpaced || q.aJa || '';
+    const answerKo = QUIZ.reading(answerJa, q.aKo);
     html += '<div class="answer-box">' +
-      '<div class="ja">' + esc(q.aJaSpaced || q.aJa) + '</div>' +
-      '<div class="ko">' + esc(q.aKo || '') + '</div>' +
+      '<div class="ja">' + esc(answerJa) + '</div>' +
+      (answerKo ? '<div class="ko">' + esc(answerKo) + '</div>' : '') +
       '<div class="me">' + esc(q.aMe || '') + '</div>' +
       '</div>';
 
@@ -636,7 +662,7 @@
 
     $('data-summary').innerHTML = '누적 ' + stats.total + '문제 · 정답 ' + stats.totalOk + ' · 내가 추가한 단어 ' + added.length + '개';
     $('about-vocab').textContent = allItems().length;
-    $('about-version').textContent = 'v1.0.0 · 단어장 기준 ' + V.version;
+    $('about-version').textContent = 'v1.1.0 · 단어장 기준 ' + V.version;
   }
 
   async function testKey() {

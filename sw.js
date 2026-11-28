@@ -1,7 +1,7 @@
 /* 서비스워커 — 오프라인에서도 앱이 열리도록.
  * 온라인일 때는 항상 최신 파일을 먼저 시도(network-first)해서,
  * 단어장을 갱신해 올리면 다음 실행에 바로 반영됩니다. */
-const VERSION = 'jvt-v1.0.1';
+const VERSION = 'jvt-v1.1.0';
 const CORE = [
   './',
   './index.html',
