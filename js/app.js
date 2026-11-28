@@ -771,6 +771,7 @@
       save(LS.settings, settings);
       $('key-state').textContent = key ? '연결됨' : '없음';
       renderChips();
+      renderQuiz();
       toast(key ? 'API 키를 저장했어요. 이제 AI가 문제를 만들어요.' : 'API 키를 지웠어요.');
       if (key) newQuestion();
     });
@@ -782,6 +783,7 @@
       $('key-state').textContent = '없음';
       $('key-result').textContent = '';
       renderChips();
+      renderQuiz();
       toast('API 키를 삭제했어요. 기본 문형으로 계속 연습할 수 있어요.');
     });
     $('model-select').addEventListener('change', function (e) {
